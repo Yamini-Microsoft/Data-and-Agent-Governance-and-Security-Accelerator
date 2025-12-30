@@ -6,7 +6,11 @@ $ensureContextPath = Join-Path $PSScriptRoot "..\..\common\Ensure-AzContext.ps1"
 . $ensureContextPath
 Import-Module Az.Accounts, Az.Resources -ErrorAction Stop
 Ensure-AzContext -TenantId $spec.tenantId -SubscriptionId $spec.subscriptionId
-if(-not $spec.foundry -or -not $spec.foundry.resources){ Write-Host "No foundry.resources"; exit 0 }
+
+# Check if foundry.resources exists
+$hasFoundry = $spec.PSObject.Properties.Name -contains 'foundry'
+if(-not $hasFoundry -or -not $spec.foundry -or -not $spec.foundry.resources){ Write-Host "No foundry.resources configured. Skipping Foundry resource registration." -ForegroundColor Yellow; exit 0 }
+
 foreach($r in $spec.foundry.resources){
   if(-not $r.resourceId -or $r.resourceId -notmatch '/projects/'){ Write-Host "Skipping non-Foundry resource: $($r.name)" -ForegroundColor Yellow; continue }
   $res = Get-AzResource -ResourceId $r.resourceId -ErrorAction SilentlyContinue

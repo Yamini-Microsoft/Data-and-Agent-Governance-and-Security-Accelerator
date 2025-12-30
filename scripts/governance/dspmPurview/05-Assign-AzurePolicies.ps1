@@ -14,7 +14,8 @@ function Resolve-DefId([string]$display,[string]$id){ if($id){return $id}; (Get-
 foreach($p in $policies){
   if($p.enabled -eq $false){ Write-Host "Policy $($p.name) disabled in spec, skipping" -ForegroundColor DarkGray; continue }
   $scope = if($p.scope -eq 'subscription') { "/subscriptions/$($spec.subscriptionId)" } else { "/subscriptions/$($spec.subscriptionId)/resourceGroups/$($spec.resourceGroup)" }
-  $defId = Resolve-DefId $p.displayName $p.definitionId
+  $defIdInput = if($p.definitionId) { $p.definitionId } else { $p.definitionName }
+  $defId = Resolve-DefId $p.displayName $defIdInput
   if(Get-AzPolicyAssignment -Scope $scope -ErrorAction SilentlyContinue | Where-Object Name -eq $p.name){ Write-Host "Policy $($p.name) exists" -ForegroundColor DarkGray; continue }
   New-AzPolicyAssignment -Name $p.name -DisplayName $p.displayName -PolicyDefinitionId $defId -Scope $scope -PolicyParameterObject $p.parameters | Out-Null
   Write-Host "Assigned policy $($p.displayName) at $scope" -ForegroundColor Green

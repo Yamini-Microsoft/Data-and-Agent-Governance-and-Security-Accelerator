@@ -59,6 +59,13 @@ function Get-DiagnosticScopeId([string]$resourceId){
 
 $workspaceResourceId = Resolve-WorkspaceResourceId -workspaceId $law -specObj $spec
 
+# Check if foundry.resources exists, otherwise skip
+$hasFoundry = $spec.PSObject.Properties.Name -contains 'foundry'
+if(-not $hasFoundry -or -not $spec.foundry -or -not $spec.foundry.resources){
+  Write-Host "No foundry.resources configured. Skipping diagnostic settings." -ForegroundColor Yellow
+  exit 0
+}
+
 foreach($r in $spec.foundry.resources){
   if(!$r.diagnostics){ continue }
   $res = Get-AzResource -ResourceId $r.resourceId -ErrorAction SilentlyContinue

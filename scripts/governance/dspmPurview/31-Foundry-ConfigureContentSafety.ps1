@@ -2,7 +2,11 @@
 param([Parameter(Mandatory=$true)][string]$SpecPath)
 $ErrorActionPreference='Stop'
 $spec = Get-Content $SpecPath -Raw | ConvertFrom-Json
-if(!$spec.foundry.contentSafety){ Write-Host "No foundry.contentSafety"; exit 0 }
+
+# Check if foundry.contentSafety exists
+$hasFoundry = $spec.PSObject.Properties.Name -contains 'foundry'
+if(!$hasFoundry -or !$spec.foundry -or !$spec.foundry.contentSafety){ Write-Host "No foundry.contentSafety configured. Skipping Content Safety configuration." -ForegroundColor Yellow; exit 0 }
+
 $ensureContextPath = Join-Path $PSScriptRoot "..\..\common\Ensure-AzContext.ps1"
 . $ensureContextPath
 Import-Module Az.Accounts, Az.KeyVault, Az.Resources -ErrorAction Stop

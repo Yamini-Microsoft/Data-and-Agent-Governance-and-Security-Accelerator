@@ -5,7 +5,10 @@ $ensureContextPath = Join-Path $PSScriptRoot "..\..\common\Ensure-AzContext.ps1"
 . $ensureContextPath
 Import-Module Az.Accounts, Az.Resources -ErrorAction Stop
 Ensure-AzContext -TenantId $spec.tenantId -SubscriptionId $spec.subscriptionId
-if ($spec.foundry -and $spec.foundry.resources) {
+
+# Check if foundry.resources exists
+$hasFoundry = $spec.PSObject.Properties.Name -contains 'foundry'
+if ($hasFoundry -and $spec.foundry -and $spec.foundry.resources) {
   foreach($r in $spec.foundry.resources){
     if(-not $r.resourceId){ Write-Host "Skipping entry with no resourceId" -ForegroundColor Yellow; continue }
 
