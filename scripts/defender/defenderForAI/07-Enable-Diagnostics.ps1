@@ -67,7 +67,9 @@ if(-not $hasFoundry -or -not $spec.foundry -or -not $spec.foundry.resources){
 }
 
 foreach($r in $spec.foundry.resources){
-  if(!$r.diagnostics){ continue }
+  # Safely check if diagnostics property exists (StrictMode compatible)
+  $hasDiagnostics = $r.PSObject.Properties.Name -contains 'diagnostics'
+  if(-not $hasDiagnostics -or -not $r.diagnostics){ continue }
   $res = Get-AzResource -ResourceId $r.resourceId -ErrorAction SilentlyContinue
   if(-not $res){
     Write-Warning "Resource not found, skipping: $($r.resourceId)"
@@ -80,8 +82,48 @@ foreach($r in $spec.foundry.resources){
   if($diagResourceId -ne $r.resourceId){
     Write-Host "Diagnostics not supported at project scope; using parent $diagResourceId" -ForegroundColor Yellow
   }
-  $logSettings = foreach($log in $logCategories){ New-AzDiagnosticSettingLogSettingsObject -Enabled $true -Category $log }
-  $metricSettings = foreach($metric in $metricCategories){ New-AzDiagnosticSettingMetricSettingsObject -Enabled $true -Category $metric }
-  New-AzDiagnosticSetting -Name $name -ResourceId $diagResourceId -WorkspaceId $workspaceResourceId -Log $logSettings -Metric $metricSettings | Out-Null
-  Write-Host "Enabled diagnostics for $scopeName" -ForegroundColor Green
+  # Get supported diagnostic categories for this resource type
+  $supportedCategories = Get-AzDiagnosticSettingCategory -ResourceId $diagResourceId -ErrorAction SilentlyContinue
+  $supportedLogCategories = ($supportedCategories | Where-Object CategoryType -eq 'Logs').Name
+  $supportedMetricCategories = ($supportedCategories | Where-Object CategoryType -eq 'Metrics').Name
+
+  # Build log settings using only supported categories
+  $logSettings = @()
+  foreach($log in $logCategories){
+    if($log -eq "AllLogs"){
+      # Enable all supported log categories
+      foreach($supported in $supportedLogCategories){
+        $logSettings += New-AzDiagnosticSettingLogSettingsObject -Enabled $true -Category $supported
+      }
+    } elseif($supportedLogCategories -contains $log){
+      $logSettings += New-AzDiagnosticSettingLogSettingsObject -Enabled $true -Category $log
+    } else {
+      Write-Host "Log category '$log' not supported for $scopeName, skipping" -ForegroundColor Yellow
+    }
+  }
+
+  # Build metric settings using only supported categories
+  $metricSettings = @()
+  foreach($metric in $metricCategories){
+    if($metric -eq "AllMetrics" -and $supportedMetricCategories -contains "AllMetrics"){
+      $metricSettings += New-AzDiagnosticSettingMetricSettingsObject -Enabled $true -Category "AllMetrics"
+    } elseif($supportedMetricCategories -contains $metric){
+      $metricSettings += New-AzDiagnosticSettingMetricSettingsObject -Enabled $true -Category $metric
+    } else {
+      Write-Host "Metric category '$metric' not supported for $scopeName, skipping" -ForegroundColor Yellow
+    }
+  }
+
+  if(-not $logSettings -and -not $metricSettings){
+    Write-Warning "No supported diagnostic categories found for $scopeName"
+    continue
+  }
+
+  try {
+    New-AzDiagnosticSetting -Name $name -ResourceId $diagResourceId -WorkspaceId $workspaceResourceId -Log $logSettings -Metric $metricSettings | Out-Null
+    Write-Host "Enabled diagnostics for $scopeName" -ForegroundColor Green
+  } catch {
+    Write-Host "ERROR in $($MyInvocation.MyCommand.Name): $_" -ForegroundColor Red
+    throw
+  }
 }

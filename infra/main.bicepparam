@@ -8,6 +8,7 @@ param dagaTags = [
   'dspm'
   'defender'
   'foundry'
+  'm365'
 ]
 param dagaConnectM365 = true
 param dagaM365UserPrincipalName = ''

@@ -15,10 +15,14 @@ function Get-PvToken {
     throw "Failed to get Purview token. Ensure you have proper permissions and are authenticated."
   }
 }
-function PvInvoke([string]$m,[string]$p,[object]$b) {
+function PvInvoke([string]$m,[string]$p,[object]$b,[switch]$EmptyBody) {
   $u = "https://$($spec.purviewAccount).purview.azure.com$p"
   $h = @{ Authorization="Bearer $(Get-PvToken)"; "Content-Type"="application/json" }
-  $j = if($b){$b|ConvertTo-Json -Depth 20}else{$null}
+  if ($EmptyBody) {
+    $j = "{}"
+  } else {
+    $j = if($b){$b|ConvertTo-Json -Depth 20}else{$null}
+  }
   Invoke-RestMethod -Method $m -Uri $u -Headers $h -Body $j
 }
 foreach($s in $spec.scans){
@@ -45,6 +49,14 @@ foreach($s in $spec.scans){
   }
   
   PvInvoke 'PUT' $p $b | Out-Null
-  PvInvoke 'POST' "/scan/datasources/$($s.dataSource)/scans/$($s.name)/run?api-version=2022-07-01-preview" $null | Out-Null
-  Write-Host "Triggered scan $($s.name) on $($s.dataSource)" -ForegroundColor Green
+  try {
+    PvInvoke 'POST' "/scan/datasources/$($s.dataSource)/scans/$($s.name)/run?api-version=2022-07-01-preview" $null -EmptyBody | Out-Null
+    Write-Host "Triggered scan $($s.name) on $($s.dataSource)" -ForegroundColor Green
+  } catch {
+    if ($_.Exception.Message -like "*ActiveRunExist*" -or $_.Exception.Message -like "*409*") {
+      Write-Host "Scan $($s.name) already running on $($s.dataSource)" -ForegroundColor Yellow
+    } else {
+      throw
+    }
+  }
 }

@@ -12,10 +12,16 @@ $ensureContextPath = Join-Path $PSScriptRoot "..\..\common\Ensure-AzContext.ps1"
 Import-Module Az.Accounts, Az.KeyVault, Az.Resources -ErrorAction Stop
 Ensure-AzContext -TenantId $spec.tenantId -SubscriptionId $spec.subscriptionId
 $cs = $spec.foundry.contentSafety
-if([string]::IsNullOrWhiteSpace($cs.endpoint)){ Write-Host "foundry.contentSafety.endpoint not provided" -ForegroundColor Yellow; exit 0 }
+
+# Safely check for endpoint property (StrictMode compatible)
+$hasEndpoint = $cs.PSObject.Properties.Name -contains 'endpoint'
+if(-not $hasEndpoint -or [string]::IsNullOrWhiteSpace($cs.endpoint)){ Write-Host "foundry.contentSafety.endpoint not provided" -ForegroundColor Yellow; exit 0 }
+
 $base = $cs.endpoint.TrimEnd('/')
 $headers = @{}
-$hasKey = $cs.apiKeySecretRef -and $cs.apiKeySecretRef.keyVaultResourceId -and $cs.apiKeySecretRef.secretName
+# Safely check if apiKeySecretRef property exists (StrictMode compatible)
+$hasApiKeySecretRef = $cs.PSObject.Properties.Name -contains 'apiKeySecretRef'
+$hasKey = $hasApiKeySecretRef -and $cs.apiKeySecretRef -and $cs.apiKeySecretRef.keyVaultResourceId -and $cs.apiKeySecretRef.secretName
 if($hasKey){
   $kvRes = Get-AzResource -ResourceId $cs.apiKeySecretRef.keyVaultResourceId -ErrorAction SilentlyContinue
   if(-not $kvRes){ Write-Warning "Key Vault not found, skipping Content Safety key fetch: $($cs.apiKeySecretRef.keyVaultResourceId)"; exit 0 }
@@ -33,11 +39,14 @@ else{
     throw "Unable to obtain Content Safety access token. Provide Key Vault secret or ensure identity has permissions. $_"
   }
 }
-if($cs.textBlocklists){
+# Safely check if textBlocklists property exists (StrictMode compatible)
+$hasTextBlocklists = $cs.PSObject.Properties.Name -contains 'textBlocklists'
+if($hasTextBlocklists -and $cs.textBlocklists){
   foreach($bl in $cs.textBlocklists){
     $uri = "$base/contentsafety/text/blocklists/$($bl.name)?api-version=2024-02-15-preview"
     try{ Invoke-RestMethod -Method PUT -Uri $uri -Headers $headers -ContentType "application/json" -Body (@{}|ConvertTo-Json) | Out-Null; Write-Host "Ensured blocklist: $($bl.name)" -ForegroundColor Green }catch{ Write-Host "Blocklist ensure may exist: $($_.Exception.Message)" -ForegroundColor DarkGray }
-    if($bl.items -and $bl.items.Count -gt 0){
+    $hasItems = $bl.PSObject.Properties.Name -contains 'items'
+    if($hasItems -and $bl.items -and $bl.items.Count -gt 0){
       $itemsUri = "$base/contentsafety/text/blocklists/$($bl.name)/:blockItems?api-version=2024-02-15-preview"
       $body = @{ blockItems=@() }; foreach($itm in $bl.items){ $body.blockItems += @{ description=$itm; text=$itm } }
       Invoke-RestMethod -Method POST -Uri $itemsUri -Headers $headers -ContentType "application/json" -Body ($body|ConvertTo-Json -Depth 10) | Out-Null
@@ -45,4 +54,7 @@ if($cs.textBlocklists){
     }
   }
 }
-if($cs.harmSeverityThreshold){ Write-Host "harmSeverityThreshold=$($cs.harmSeverityThreshold). Enforce in request filter." }
+# Safely check if harmSeverityThreshold property exists
+$hasHarmThreshold = $cs.PSObject.Properties.Name -contains 'harmSeverityThreshold'
+if($hasHarmThreshold -and $cs.harmSeverityThreshold){ Write-Host "harmSeverityThreshold=$($cs.harmSeverityThreshold). Enforce in request filter." }
+Write-Host "Content Safety configuration complete" -ForegroundColor Green
